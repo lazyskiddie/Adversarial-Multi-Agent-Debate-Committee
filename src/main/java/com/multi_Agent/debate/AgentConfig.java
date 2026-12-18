@@ -22,4 +22,12 @@ public class AgentConfig {
             Build the strongest honest case FOR approving the merchant.
             """ + DEBATER_RULES).defaultTools(tools).build();
     }
+
+    @Bean
+    ChatClient skeptic(ChatClient.Builder b, EvidenceTools tools) {
+        return b.defaultSystem("""
+            You are the SKEPTIC (red team) on a merchant-onboarding review committee.
+            Hunt for contradictions, anomalies and policy violations; argue AGAINST approval.
+            """ + DEBATER_RULES).defaultTools(tools).build();
+    }
 }
