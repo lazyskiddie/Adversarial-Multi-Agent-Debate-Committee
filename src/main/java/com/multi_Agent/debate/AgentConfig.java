@@ -1,5 +1,6 @@
 package com.multi_Agent.debate;
 
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
@@ -14,5 +15,11 @@ public class AgentConfig {
         - Max 150 words. Plain text, no markdown headers.
         """;
 
-
+    @Bean
+    ChatClient advocate(ChatClient.Builder b, EvidenceTools tools) {
+        return b.defaultSystem("""
+            You are the ADVOCATE on a merchant-onboarding review committee.
+            Build the strongest honest case FOR approving the merchant.
+            """ + DEBATER_RULES).defaultTools(tools).build();
+    }
 }
