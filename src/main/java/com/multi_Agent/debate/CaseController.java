@@ -63,4 +63,27 @@ public class CaseController {
         out.put("decision", repo.findDecision(id).orElse(null));
         return ResponseEntity.ok(out);
     }
+    // The human-in-the-loop gate. Only works while the case is AWAITING_HUMAN
+    @PostMapping("/cases/{id}/decision")
+    ResponseEntity<?> decide(@PathVariable String id, @RequestBody Decision d) {
+        String decision = d.decision() == null ? "" : d.decision().toUpperCase(Locale.ROOT);
+        if (!decision.equals("APPROVE") && !decision.equals("REJECT"))
+            return ResponseEntity.badRequest().body(Map.of("error", "decision must be APPROVE or REJECT"));
+
+        Optional<Verdict> verdict = repo.findVerdict(id);
+        if (verdict.isEmpty())
+            return ResponseEntity.status(409).body(Map.of("error", "No judge verdict yet"));
+        boolean differs = !decision.equals(verdict.get().recommendation());
+        if (differs && (d.note() == null || d.note().isBlank()))
+            return ResponseEntity.badRequest().body(Map.of("error", "A note is required when your decision differs from the judge's recommendation"));
+
+        Status target = decision.equals("APPROVE") ? Status.APPROVED : Status.REJECTED;
+        if (!repo.transition(id, Status.AWAITING_HUMAN, target))
+            return ResponseEntity.status(409).body(Map.of("error", "Case is not awaiting a human decision"));
+
+        Decision saved = new Decision(decision, d.note(), d.decidedBy() == null || d.decidedBy().isBlank() ? "reviewer" : d.decidedBy());
+        repo.saveDecision(id, saved);
+        bus.publish(id, new DebateEvent("FINAL", null, 0, saved.note(), saved));
+        return ResponseEntity.ok(saved);
+    }
 }
