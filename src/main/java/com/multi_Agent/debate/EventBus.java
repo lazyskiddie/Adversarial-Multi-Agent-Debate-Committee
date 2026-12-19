@@ -1,6 +1,6 @@
 package com.multi_Agent.debate;
 
-import com.example.debate.Models.DebateEvent;
+import com.multi_Agent.debate.Models.DebateEvent;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;

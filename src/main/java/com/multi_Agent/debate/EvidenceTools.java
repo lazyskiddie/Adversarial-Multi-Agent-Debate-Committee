@@ -1,6 +1,6 @@
 package com.multi_Agent.debate;
 
-import com.example.debate.Models.DebateEvent;
+import com.multi_Agent.debate.Models.DebateEvent;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;

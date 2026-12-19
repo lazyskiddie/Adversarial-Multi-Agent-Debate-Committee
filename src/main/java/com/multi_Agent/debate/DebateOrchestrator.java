@@ -1,6 +1,6 @@
 package com.multi_Agent.debate;
 
-import com.example.debate.Models.*;
+import com.multi_Agent.debate.Models.*;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
