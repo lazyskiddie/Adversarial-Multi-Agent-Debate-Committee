@@ -86,4 +86,37 @@ public class CaseRepository {
     public List<Map<String, Object>> claims(String caseId) {
         return db.sql("select * from claims where case_id=? order by id").params(p(caseId)).query().listOfRows();
     }
+
+    // verdict / decision
+    public void saveVerdict(String caseId, Verdict v) {
+        db.sql("""
+            insert into verdicts(case_id, advocate_score, skeptic_score, advocate_fact_ratio, skeptic_fact_ratio,
+                                 recommendation, confidence, rationale, key_points) values (?,?,?,?,?,?,?,?,?)""")
+                .params(p(caseId, v.advocateScore(), v.skepticScore(), v.advocateFactRatio(), v.skepticFactRatio(),
+                        v.recommendation(), v.confidence(), v.rationale(), json(v.keyPoints()))).update();
+    }
+
+    public Optional<Verdict> findVerdict(String caseId) {
+        return db.sql("select * from verdicts where case_id=?").params(p(caseId))
+                .query((rs, i) -> {
+                    List<String> kp = List.of();
+                    try {
+                        String raw = rs.getString("key_points");
+                        if (raw != null) kp = om.readValue(raw, new TypeReference<List<String>>() {});
+                    } catch (JsonProcessingException ignored) {}
+                    return new Verdict(rs.getInt("advocate_score"), rs.getInt("skeptic_score"),
+                            rs.getDouble("advocate_fact_ratio"), rs.getDouble("skeptic_fact_ratio"),
+                            rs.getString("recommendation"), rs.getDouble("confidence"),
+                            kp, rs.getString("rationale"));
+                }).optional();
+    }
+
+    public void saveDecision(String caseId, Decision d) {
+        db.sql("insert into decisions(case_id, decision, note, decided_by) values (?,?,?,?)")
+                .params(p(caseId, d.decision(), d.note(), d.decidedBy())).update();
+    }
+
+    public Optional<Map<String, Object>> findDecision(String caseId) {
+        return db.sql("select * from decisions where case_id=?").params(p(caseId)).query().listOfRows().stream().findFirst();
+    }
 }
