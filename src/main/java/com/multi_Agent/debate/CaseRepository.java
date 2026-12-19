@@ -119,4 +119,27 @@ public class CaseRepository {
     public Optional<Map<String, Object>> findDecision(String caseId) {
         return db.sql("select * from decisions where case_id=?").params(p(caseId)).query().listOfRows().stream().findFirst();
     }
+
+    // reference data
+    public List<Map<String, Object>> merchants() {
+        return db.sql("select id, name from merchants order by id").query().listOfRows();
+    }
+
+    public Optional<Map<String, Object>> merchant(String id) {
+        return db.sql("select * from merchants where id=?").params(p(id)).query().listOfRows().stream().findFirst();
+    }
+
+    public Optional<Map<String, Object>> policy(String code) {
+        return db.sql("select * from policy_clauses where code=?").params(p(code)).query().listOfRows().stream().findFirst();
+    }
+
+    public List<Map<String, Object>> policies() {
+        return db.sql("select * from policy_clauses order by code").query().listOfRows();
+    }
+
+    // reporting
+    public List<Map<String, Object>> claimSummary(String caseId) {
+        return db.sql("select agent, status, count(*) as n from claims where case_id=? group by agent, status order by agent, status")
+                .params(p(caseId)).query().listOfRows();
+    }
 }
