@@ -122,4 +122,23 @@ public class DebateOrchestrator {
         repo.setStatus(caseId, Status.AWAITING_HUMAN);
         bus.publish(caseId, new DebateEvent("AWAITING_HUMAN", null, 0, "Waiting for human decision", null));
     }
+    private String describeSide(String label, String agent, List<Map<String, Object>> args, List<Map<String, Object>> claims) {
+        StringBuilder sb = new StringBuilder("=== " + label + " ===\n");
+        args.stream().filter(a -> agent.equals(a.get("agent")))
+                .forEach(a -> sb.append("Round ").append(a.get("round_no")).append(": ").append(a.get("content")).append("\n"));
+        sb.append("Fact-check results for ").append(label).append(":\n");
+        claims.stream().filter(c -> agent.equals(c.get("agent")))
+                .forEach(c -> sb.append("- [").append(c.get("status")).append("] ").append(c.get("claim_text")).append("\n"));
+        return sb.append("\n").toString();
+    }
+
+    private double ratio(String agent, List<Map<String, Object>> claims) {
+        long total = claims.stream().filter(c -> agent.equals(c.get("agent"))).count();
+        long ok = claims.stream().filter(c -> agent.equals(c.get("agent")) && "VERIFIED".equals(c.get("status"))).count();
+        return total == 0 ? 0.5 : (double) ok / total;
+    }
+
+    private String unmask(String s, String sideA, String sideB) {
+        return s == null ? null : s.replace("Side A", sideA).replace("Side B", sideB);
+    }
 }
