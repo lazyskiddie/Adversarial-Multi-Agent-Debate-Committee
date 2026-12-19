@@ -50,4 +50,26 @@ public class CaseRepository {
     public void setStatus(String id, Status s) {
         db.sql("update cases set status=? where id=?").params(p(s.name(), id)).update();
     }
+    // events
+    public void saveEvent(String caseId, DebateEvent e) {
+        db.sql("insert into debate_events(case_id, type, agent, round_no, content, data) values (?,?,?,?,?,?)")
+                .params(p(caseId, e.type(), e.agent(), e.round(), e.content(), json(e.data()))).update();
+    }
+
+    public List<DebateEvent> events(String caseId) {
+        return db.sql("select type, agent, round_no, content, data from debate_events where case_id=? order by id")
+                .params(p(caseId))
+                .query((rs, i) -> {
+                    Object data = null;
+                    String raw = rs.getString("data");
+                    try { if (raw != null) data = om.readTree(raw); } catch (JsonProcessingException ignored) {}
+                    return new DebateEvent(rs.getString("type"), rs.getString("agent"),
+                            rs.getInt("round_no"), rs.getString("content"), data);
+                }).list();
+    }
+
+    public List<Map<String, Object>> arguments(String caseId) {
+        return db.sql("select agent, round_no, content from debate_events where case_id=? and type='ARGUMENT_DONE' order by id")
+                .params(p(caseId)).query().listOfRows();
+    }
 }
