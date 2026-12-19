@@ -1,6 +1,6 @@
 package com.multi_Agent.debate;
 
-import com.example.debate.Models.*;
+import com.multi_Agent.debate.Models.*;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -141,5 +141,24 @@ public class CaseRepository {
     public List<Map<String, Object>> claimSummary(String caseId) {
         return db.sql("select agent, status, count(*) as n from claims where case_id=? group by agent, status order by agent, status")
                 .params(p(caseId)).query().listOfRows();
+    }
+
+    // Cases where the human's decision differs from the judge's recommendation (ESCALATE always counts as different)
+    public List<Map<String, Object>> disagreements() {
+        return db.sql("""
+            select c.id as case_id, c.merchant_id, v.recommendation as judge_recommendation, v.confidence,
+                   d.decision as human_decision, d.note, d.decided_by, d.decided_at
+            from decisions d
+            join verdicts v on v.case_id = d.case_id
+            join cases c on c.id = d.case_id
+            where v.recommendation <> d.decision
+            order by d.decided_at desc""").query().listOfRows();
+    }
+
+    public List<Map<String, Object>> recentCases() {
+        return db.sql("""
+            select c.id, c.merchant_id, c.status, c.created_at, v.recommendation, d.decision
+            from cases c left join verdicts v on v.case_id = c.id left join decisions d on d.case_id = c.id
+            order by c.created_at desc limit 50""").query().listOfRows();
     }
 }
