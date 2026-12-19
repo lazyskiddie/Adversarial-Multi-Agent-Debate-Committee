@@ -86,4 +86,35 @@ public class CaseController {
         bus.publish(id, new DebateEvent("FINAL", null, 0, saved.note(), saved));
         return ResponseEntity.ok(saved);
     }
+    // Full audit trail for one case: what was said, what was verified, what the judge and the human decided
+    @GetMapping("/cases/{id}/audit")
+    ResponseEntity<?> audit(@PathVariable String id) {
+        Optional<Map<String, Object>> c = repo.findCase(id);
+        if (c.isEmpty()) return ResponseEntity.notFound().build();
+        Optional<Verdict> v = repo.findVerdict(id);
+        Optional<Map<String, Object>> d = repo.findDecision(id);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("case", c.get());
+        out.put("merchant", repo.merchant((String) c.get().get("merchant_id")).orElse(null));
+        out.put("verdict", v.orElse(null));
+        out.put("decision", d.orElse(null));
+        out.put("humanAgreedWithJudge", v.isPresent() && d.isPresent()
+                ? v.get().recommendation().equals(d.get().get("decision")) : null);
+        out.put("claimSummary", repo.claimSummary(id));
+        out.put("claims", repo.claims(id));
+        out.put("timeline", repo.events(id));          // everything except raw tokens
+        return ResponseEntity.ok(out);
+    }
+
+    // Where humans overrode (or deviated from) the judge
+    @GetMapping("/reports/disagreements")
+    List<Map<String, Object>> disagreements() {
+        return repo.disagreements();
+    }
+
+    @GetMapping("/cases")
+    List<Map<String, Object>> recent() {
+        return repo.recentCases();
+    }
 }
