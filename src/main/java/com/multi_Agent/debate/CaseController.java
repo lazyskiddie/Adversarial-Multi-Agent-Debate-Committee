@@ -1,6 +1,6 @@
 package com.multi_Agent.debate;
 
-import com.example.debate.Models.*;
+import com.multi_Agent.debate.Models.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
