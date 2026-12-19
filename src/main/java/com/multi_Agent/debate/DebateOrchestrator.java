@@ -85,4 +85,41 @@ public class DebateOrchestrator {
         }
         return text;
     }
+    private void judge(String caseId) {
+        List<Map<String, Object>> args = repo.arguments(caseId);
+        List<Map<String, Object>> claims = repo.claims(caseId);
+
+        // Randomise who is "Side A" so position bias cannot favour one agent.
+        boolean swap = ThreadLocalRandom.current().nextBoolean();
+        String sideA = swap ? "SKEPTIC" : "ADVOCATE";
+        String sideB = swap ? "ADVOCATE" : "SKEPTIC";
+
+        String prompt = "Debate transcript and fact-check results.\n\n"
+                + describeSide("Side A", sideA, args, claims)
+                + describeSide("Side B", sideB, args, claims);
+
+        JudgeOutput o = judge.prompt().user(prompt).call().entity(JudgeOutput.class);
+
+        double advRatio = ratio("ADVOCATE", claims);
+        double skpRatio = ratio("SKEPTIC", claims);
+        int advLlm = swap ? o.sideBScore() : o.sideAScore();
+        int skpLlm = swap ? o.sideAScore() : o.sideBScore();
+
+        // Final score = 60% judge's qualitative score + 40% share of claims that survived fact-checking.
+        int advScore = (int) Math.round(0.6 * advLlm + 0.4 * advRatio * 100);
+        int skpScore = (int) Math.round(0.6 * skpLlm + 0.4 * skpRatio * 100);
+
+        String rec = o.recommendation() == null ? "ESCALATE" : o.recommendation().toUpperCase(Locale.ROOT);
+        if (o.confidence() < 0.6) rec = "ESCALATE";   // low confidence always goes to a human with extra care
+
+        List<String> keyPoints = o.keyPoints() == null ? List.of()
+                : o.keyPoints().stream().map(s -> unmask(s, sideA, sideB)).toList();
+        Verdict v = new Verdict(advScore, skpScore, advRatio, skpRatio, rec, o.confidence(),
+                keyPoints, unmask(o.rationale(), sideA, sideB));
+
+        repo.saveVerdict(caseId, v);
+        bus.publish(caseId, new DebateEvent("JUDGE_SCORE", "JUDGE", 0, v.rationale(), v));
+        repo.setStatus(caseId, Status.AWAITING_HUMAN);
+        bus.publish(caseId, new DebateEvent("AWAITING_HUMAN", null, 0, "Waiting for human decision", null));
+    }
 }
