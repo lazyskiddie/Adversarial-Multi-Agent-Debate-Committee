@@ -72,4 +72,18 @@ public class CaseRepository {
         return db.sql("select agent, round_no, content from debate_events where case_id=? and type='ARGUMENT_DONE' order by id")
                 .params(p(caseId)).query().listOfRows();
     }
+
+    // claims
+    public void saveClaim(String caseId, String agent, int round, VerifiedClaim v) {
+        Claim c = v.claim();
+        db.sql("""
+            insert into claims(case_id, agent, round_no, claim_text, claim_type, source_id, field_name, stated_value, status, actual_value)
+            values (?,?,?,?,?,?,?,?,?,?)""")
+                .params(p(caseId, agent, round, c.text(), c.type(), c.sourceId(), c.field(), c.statedValue(),
+                        v.status(), v.actualValue())).update();
+    }
+
+    public List<Map<String, Object>> claims(String caseId) {
+        return db.sql("select * from claims where case_id=? order by id").params(p(caseId)).query().listOfRows();
+    }
 }
