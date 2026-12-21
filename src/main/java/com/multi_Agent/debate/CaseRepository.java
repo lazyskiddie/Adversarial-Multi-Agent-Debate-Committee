@@ -161,4 +161,17 @@ public class CaseRepository {
             from cases c left join verdicts v on v.case_id = c.id left join decisions d on d.case_id = c.id
             order by c.created_at desc limit 50""").query().listOfRows();
     }
+
+    public String evidenceText(String merchantId) {
+        StringBuilder sb = new StringBuilder();
+        merchant(merchantId).ifPresentOrElse(row -> {
+            sb.append("MERCHANT PROFILE (cite as merchant:").append(merchantId).append(".<field>):\n");
+            row.forEach((k, v) -> sb.append("- ").append(k).append(": ").append(v).append('\n'));
+            sb.append("Units: chargeback_rate and refund_rate are percentages; monthly_volume and avg_ticket are INR.\n");
+        }, () -> sb.append("No merchant found with id ").append(merchantId).append('\n'));
+        sb.append("\nPOLICY CLAUSES (cite by code):\n");
+        policies().forEach(p -> sb.append(p.get("code")).append(" (").append(p.get("title"))
+                .append("): ").append(p.get("clause_text")).append('\n'));
+        return sb.toString();
+    }
 }
