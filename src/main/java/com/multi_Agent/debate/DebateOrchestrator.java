@@ -29,7 +29,6 @@ public class DebateOrchestrator {
         this.repo = repo;
     }
 
-    //Runs the whole debate on a virtual thread, so the code below can be plain blocking code
     public void startAsync(String caseId) {
         Thread.startVirtualThread(() -> run(caseId));
     }
@@ -63,17 +62,24 @@ public class DebateOrchestrator {
 
     private String turn(String agent, ChatClient client, String caseId, String merchantId,
                         int round, int rounds, String opponentLast) {
+        String evidence = repo.evidenceText(merchantId);
+        bus.publish(caseId, new DebateEvent("TOOL_CALL", agent, round,
+                "evidence loaded: merchant " + merchantId + " + policies", null));
+
         String prompt = """
-                Case: merchant onboarding review for merchantId=%s. This is round %d of %d.
-                %s
-                Gather evidence with the tools, then write your argument.
-                """.formatted(merchantId, round, rounds,
+            Case: merchant onboarding review for merchantId=%s. This is round %d of %d.
+
+            EVIDENCE (the only data you may use):
+            %s
+
+            %s
+            Write your argument now.
+            """.formatted(merchantId, round, rounds, evidence,
                 opponentLast.isBlank() ? "You open the debate; there is nothing to rebut yet."
                         : "Your opponent's last argument:\n" + opponentLast);
 
         StringBuilder sb = new StringBuilder();
         client.prompt().user(prompt)
-                .toolContext(Map.of("caseId", caseId, "agent", agent, "round", round))
                 .stream().content()
                 .doOnNext(tok -> {
                     sb.append(tok);
@@ -82,7 +88,7 @@ public class DebateOrchestrator {
                 .blockLast();
         String text = sb.toString();
         bus.publish(caseId, new DebateEvent("ARGUMENT_DONE", agent, round, text, null));
-        // Extract claims, then verify them deterministically.
+
         ClaimsOutput out = extractor.prompt().user("Argument by " + agent + ":\n" + text).call().entity(ClaimsOutput.class);
         if (out != null && out.claims() != null) {
             for (Claim claim : out.claims()) {
@@ -93,11 +99,11 @@ public class DebateOrchestrator {
         }
         return text;
     }
+
     private void judge(String caseId) {
         List<Map<String, Object>> args = repo.arguments(caseId);
         List<Map<String, Object>> claims = repo.claims(caseId);
 
-        // Randomise who is "Side A" so position bias cannot favour one agent.
         boolean swap = ThreadLocalRandom.current().nextBoolean();
         String sideA = swap ? "SKEPTIC" : "ADVOCATE";
         String sideB = swap ? "ADVOCATE" : "SKEPTIC";
@@ -113,12 +119,11 @@ public class DebateOrchestrator {
         int advLlm = swap ? o.sideBScore() : o.sideAScore();
         int skpLlm = swap ? o.sideAScore() : o.sideBScore();
 
-        // Final score = 60% judge's qualitative score + 40% share of claims that survived fact-checking.
         int advScore = (int) Math.round(0.6 * advLlm + 0.4 * advRatio * 100);
         int skpScore = (int) Math.round(0.6 * skpLlm + 0.4 * skpRatio * 100);
 
         String rec = o.recommendation() == null ? "ESCALATE" : o.recommendation().toUpperCase(Locale.ROOT);
-        if (o.confidence() < 0.6) rec = "ESCALATE";   // low confidence always goes to a human with extra care
+        if (o.confidence() < 0.6) rec = "ESCALATE";
 
         List<String> keyPoints = o.keyPoints() == null ? List.of()
                 : o.keyPoints().stream().map(s -> unmask(s, sideA, sideB)).toList();
@@ -130,6 +135,7 @@ public class DebateOrchestrator {
         repo.setStatus(caseId, Status.AWAITING_HUMAN);
         bus.publish(caseId, new DebateEvent("AWAITING_HUMAN", null, 0, "Waiting for human decision", null));
     }
+
     private String describeSide(String label, String agent, List<Map<String, Object>> args, List<Map<String, Object>> claims) {
         StringBuilder sb = new StringBuilder("=== " + label + " ===\n");
         args.stream().filter(a -> agent.equals(a.get("agent")))
