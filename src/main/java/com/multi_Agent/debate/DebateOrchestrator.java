@@ -48,8 +48,16 @@ public class DebateOrchestrator {
             }
             judge(caseId);
         } catch (Exception e) {
+            String detail = e.getMessage();
+            for (Throwable t = e; t != null; t = t.getCause()) {
+                if (t instanceof org.springframework.web.reactive.function.client.WebClientResponseException w) {
+                    detail = w.getStatusCode() + " " + w.getResponseBodyAsString();
+                    break;
+                }
+            }
+            System.err.println("Debate failed: " + detail);
             repo.setStatus(caseId, Status.FAILED);
-            bus.publish(caseId, new DebateEvent("ERROR", null, 0, "Debate failed: " + e.getMessage(), null));
+            bus.publish(caseId, new DebateEvent("ERROR", null, 0, "Debate failed: " + detail, null));
         }
     }
 
