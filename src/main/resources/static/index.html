@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Debate Committee</title>
+    <style>
+        :root { --adv:#1d6fd8; --skp:#d83a3a; --ok:#1a8f4c; --bad:#c62828; --warn:#b26a00; --bg:#f6f7f9; --card:#fff; --line:#dde1e6; --txt:#1c2127; }
+        * { box-sizing: border-box; }
+        body { font-family: system-ui, sans-serif; margin:0; background:var(--bg); color:var(--txt); }
+        header { padding:14px 20px; background:#fff; border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+        header h1 { font-size:18px; margin:0 12px 0 0; }
+        select, input, textarea, button { font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:6px; }
+        button { background:#1c2127; color:#fff; cursor:pointer; }
+        button:disabled { opacity:.4; cursor:not-allowed; }
+        main { padding:16px 20px; max-width:1200px; margin:auto; }
+        #status { margin:0 0 12px; color:#566; font-size:14px; }
+        .cols { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+        @media (max-width:800px){ .cols { grid-template-columns:1fr; } }
+        .col h2 { margin:0 0 8px; font-size:15px; }
+        #col-ADVOCATE h2 { color:var(--adv); } #col-SKEPTIC h2 { color:var(--skp); }
+        .bubble { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:12px; }
+        #col-ADVOCATE .bubble { border-left:4px solid var(--adv); } #col-SKEPTIC .bubble { border-left:4px solid var(--skp); }
+        .bubble .rd { font-size:12px; color:#778; margin-bottom:4px; }
+        .bubble .text { white-space:pre-wrap; line-height:1.45; }
+        .tool { font-size:12px; color:#778; font-family:ui-monospace,monospace; }
+        .claims { list-style:none; padding:0; margin:8px 0 0; font-size:13px; }
+        .claims li { padding:3px 0; border-top:1px dashed var(--line); }
+        .badge { display:inline-block; font-size:11px; font-weight:600; padding:1px 6px; border-radius:10px; color:#fff; margin-right:6px; }
+        .VERIFIED { background:var(--ok); } .FALSE { background:var(--bad); } .UNVERIFIED { background:var(--warn); }
+        .panel { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px 16px; margin-top:8px; }
+        .panel h2 { margin:0 0 10px; font-size:16px; }
+        .bar { display:flex; align-items:center; gap:8px; margin:6px 0; font-size:14px; }
+        .bar .lbl { width:80px; } .bar .track { flex:1; background:#eceff3; border-radius:5px; height:14px; }
+        .bar .fill { height:14px; border-radius:5px; } .bar .num { width:80px; text-align:right; }
+        .rec { font-size:20px; font-weight:700; }
+        .hidden { display:none; }
+        textarea { width:100%; min-height:70px; margin:8px 0; }
+        .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+        #approve { background:var(--ok); } #reject { background:var(--bad); }
+    </style>
+</head>
+<body>
+<header>
+    <h1>⚖️ Debate Committee</h1>
+    <label>Merchant <select id="merchant"></select></label>
+    <label>Rounds <select id="rounds"><option>1</option><option selected>2</option><option>3</option></select></label>
+    <button id="startBtn" onclick="startDebate()">Start debate</button>
+    <a href="/audit.html" style="margin-left:auto">Audit</a>
+</header>
+<main>
+    <p id="status">Pick a merchant and start the debate.</p>
+    <div class="cols">
+        <div class="col" id="col-ADVOCATE"><h2>Advocate (for approval)</h2></div>
+        <div class="col" id="col-SKEPTIC"><h2>Skeptic (against approval)</h2></div>
+    </div>
+
+    <div id="verdict" class="panel hidden">
+        <h2>Judge's verdict</h2>
+        <div class="rec" id="rec"></div>
+        <div id="bars"></div>
+        <div id="conf" style="font-size:14px;color:#566"></div>
+        <ul id="points"></ul>
+        <p id="rationale"></p>
+    </div>
+
+    <div id="human" class="panel hidden">
+        <h2>Human decision</h2>
+        <div class="row"><label>Your name <input id="by" placeholder="reviewer"></label></div>
+        <textarea id="note" placeholder="Note (required if you disagree with the judge)"></textarea>
+        <div class="row">
+            <button id="approve" disabled onclick="decide('APPROVE')">Approve</button>
+            <button id="reject" disabled onclick="decide('REJECT')">Reject</button>
+            <span id="decisionMsg"></span>
+        </div>
+    </div>
+</main>
+
+<script>
+    let caseId = null, es = null;
+    const $ = s => document.querySelector(s);
+
+    async function api(path, opts = {}) {
+      const r = await fetch('/api' + path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+      if (!r.ok) { let m = await r.text(); try { m = JSON.parse(m).error || m; } catch (e) {} throw new Error(m); }
+      return r.status === 202 || r.status === 204 ? null : r.json();
+    }
+
+    async function init() {
+      const ms = await api('/merchants');
+      const sel = $('#merchant');
+      ms.forEach(m => { const o = document.createElement('option'); o.value = m.id; o.textContent = m.id + ' — ' + m.name; sel.appendChild(o); });
+      const q = new URLSearchParams(location.search).get('case');
+      if (q) { caseId = q; connect(); }          // reopen a past case: the whole debate is replayed
+    }
+
+    function reset() {
+      document.querySelectorAll('.bubble').forEach(b => b.remove());
+      ['#verdict', '#human'].forEach(s => $(s).classList.add('hidden'));
+      $('#approve').disabled = $('#reject').disabled = true;
+      $('#decisionMsg').textContent = '';
+    }
+
+    async function startDebate() {
+      reset();
+      $('#startBtn').disabled = true;
+      try {
+        const c = await api('/cases', { method: 'POST', body: JSON.stringify({ merchantId: $('#merchant').value, rounds: +$('#rounds').value }) });
+        caseId = c.id;
+        history.replaceState(null, '', '?case=' + caseId);
+        connect();
+        await api(`/cases/${caseId}/start`, { method: 'POST' });
+      } catch (e) { $('#status').textContent = 'Error: ' + e.message; $('#startBtn').disabled = false; }
+    }
+
+    function connect() {
+      if (es) es.close();
+      es = new EventSource(`/api/cases/${caseId}/stream`);
+      es.onmessage = m => handle(JSON.parse(m.data));
+      es.onerror = () => { es.close(); };       // avoid duplicate replays on auto-reconnect; reload the page to resume
+    }
+
+    function bubble(agent, round) {
+      const id = `b-${agent}-${round}`;
+      let b = document.getElementById(id);
+      if (!b) {
+        b = document.createElement('div'); b.className = 'bubble'; b.id = id;
+        b.innerHTML = '<div class="rd"></div><div class="tools"></div><div class="text"></div><ul class="claims"></ul>';
+        b.querySelector('.rd').textContent = 'Round ' + round;
+        $('#col-' + agent).appendChild(b);
+      }
+      return b;
+    }
+
+    function handle(e) {
+      switch (e.type) {
+        case 'ROUND_START': $('#status').textContent = e.content + ' — debating…'; break;
+        case 'TOOL_CALL': { const d = document.createElement('div'); d.className = 'tool'; d.textContent = '🔧 ' + e.content; bubble(e.agent, e.round).querySelector('.tools').appendChild(d); break; }
+        case 'TOKEN': bubble(e.agent, e.round).querySelector('.text').textContent += e.content; break;
+        case 'ARGUMENT_DONE': bubble(e.agent, e.round).querySelector('.text').textContent = e.content; break;
+        case 'FACT_CHECK': {
+          const li = document.createElement('li');
+          const s = document.createElement('span'); s.className = 'badge ' + e.data.status; s.textContent = e.data.status;
+          li.appendChild(s); li.appendChild(document.createTextNode(e.content));
+          if (e.data.status === 'FALSE' && e.data.actualValue) { const a = document.createElement('i'); a.textContent = '  (actual: ' + e.data.actualValue + ')'; li.appendChild(a); }
+          bubble(e.agent, e.round).querySelector('.claims').appendChild(li); break;
+        }
+        case 'JUDGE_SCORE': showVerdict(e.data); $('#status').textContent = 'Judge has scored the debate.'; break;
+        case 'AWAITING_HUMAN': $('#human').classList.remove('hidden'); $('#approve').disabled = $('#reject').disabled = false; $('#status').textContent = 'Awaiting your decision.'; break;
+        case 'FINAL': {
+          $('#human').classList.remove('hidden');
+          $('#approve').disabled = $('#reject').disabled = true;
+          $('#decisionMsg').textContent = 'Final decision: ' + e.data.decision + ' by ' + e.data.decidedBy;
+          $('#status').textContent = 'Case closed.'; $('#startBtn').disabled = false; es.close(); break;
+        }
+        case 'ERROR': $('#status').textContent = e.content; $('#startBtn').disabled = false; break;
+      }
+    }
+
+    function bar(label, pct, color, text) {
+      return `<div class="bar"><span class="lbl">${label}</span><div class="track"><div class="fill" style="width:${pct}%;background:${color}"></div></div><span class="num">${text}</span></div>`;
+    }
+
+    function showVerdict(v) {
+      $('#verdict').classList.remove('hidden');
+      $('#rec').textContent = 'Recommendation: ' + v.recommendation;
+      $('#bars').innerHTML =
+        bar('Advocate', v.advocateScore, 'var(--adv)', v.advocateScore + '/100') +
+        bar('Skeptic', v.skepticScore, 'var(--skp)', v.skepticScore + '/100') +
+        bar('Adv. facts', v.advocateFactRatio * 100, '#7fb0ee', Math.round(v.advocateFactRatio * 100) + '% verified') +
+        bar('Skp. facts', v.skepticFactRatio * 100, '#ee9a9a', Math.round(v.skepticFactRatio * 100) + '% verified');
+      $('#conf').textContent = 'Judge confidence: ' + Math.round(v.confidence * 100) + '%';
+      const ul = $('#points'); ul.innerHTML = '';
+      (v.keyPoints || []).forEach(p => { const li = document.createElement('li'); li.textContent = p; ul.appendChild(li); });
+      $('#rationale').textContent = v.rationale || '';
+    }
+
+    async function decide(d) {
+      try {
+        await api(`/cases/${caseId}/decision`, { method: 'POST', body: JSON.stringify({ decision: d, note: $('#note').value, decidedBy: $('#by').value }) });
+        $('#approve').disabled = $('#reject').disabled = true;
+      } catch (e) { alert(e.message); }
+    }
+    init();
+</script>
+</body>
+</html>
