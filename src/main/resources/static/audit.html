@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Audit — Debate Committee</title>
+    <style>
+        body { font-family: system-ui, sans-serif; margin:0; background:#f6f7f9; color:#1c2127; }
+        header { padding:14px 20px; background:#fff; border-bottom:1px solid #dde1e6; display:flex; gap:16px; align-items:center; }
+        header h1 { font-size:18px; margin:0; } a { color:#1d6fd8; }
+        main { max-width:1200px; margin:auto; padding:16px 20px; }
+        h2 { font-size:16px; margin:20px 0 8px; }
+        table { width:100%; border-collapse:collapse; background:#fff; border:1px solid #dde1e6; font-size:14px; }
+        th, td { text-align:left; padding:8px 10px; border-bottom:1px solid #eceff3; vertical-align:top; }
+        th { background:#fafbfc; }
+        .pill { padding:1px 8px; border-radius:10px; color:#fff; font-size:12px; font-weight:600; }
+        .APPROVE, .APPROVED { background:#1a8f4c; } .REJECT, .REJECTED { background:#c62828; }
+        .ESCALATE, .AWAITING_HUMAN, .DEBATING, .CREATED, .FAILED { background:#b26a00; }
+        .muted { color:#778; }
+    </style>
+</head>
+<body>
+<header><h1>🧾 Audit</h1><a href="/">← Debate</a></header>
+<main>
+    <h2>Human vs judge disagreements</h2>
+    <table id="dis"><thead><tr><th>Case</th><th>Merchant</th><th>Judge</th><th>Confidence</th><th>Human</th><th>Decided by</th><th>Note</th></tr></thead><tbody></tbody></table>
+
+    <h2>Recent cases</h2>
+    <table id="recent"><thead><tr><th>Case</th><th>Merchant</th><th>Status</th><th>Judge</th><th>Human</th></tr></thead><tbody></tbody></table>
+</main>
+<script>
+    const pill = v => { const s = document.createElement('span'); if (v) { s.className = 'pill ' + v; s.textContent = v; } else { s.className = 'muted'; s.textContent = '—'; } return s; };
+    function cell(tr, content) { const td = document.createElement('td'); if (content instanceof Node) td.appendChild(content); else td.textContent = content ?? ''; tr.appendChild(td); }
+    function caseLink(id) { const a = document.createElement('a'); a.href = '/?case=' + id; a.textContent = id.slice(0, 8); return a; }
+
+    async function load() {
+      const dis = await (await fetch('/api/reports/disagreements')).json();
+      const tb = document.querySelector('#dis tbody');
+      if (!dis.length) tb.innerHTML = '<tr><td colspan="7" class="muted">No disagreements yet.</td></tr>';
+      dis.forEach(r => { const tr = document.createElement('tr');
+        cell(tr, caseLink(r.case_id)); cell(tr, r.merchant_id); cell(tr, pill(r.judge_recommendation));
+        cell(tr, Math.round(r.confidence * 100) + '%'); cell(tr, pill(r.human_decision)); cell(tr, r.decided_by); cell(tr, r.note);
+        tb.appendChild(tr); });
+
+      const rec = await (await fetch('/api/cases')).json();
+      const tb2 = document.querySelector('#recent tbody');
+      rec.forEach(r => { const tr = document.createElement('tr');
+        cell(tr, caseLink(r.id)); cell(tr, r.merchant_id); cell(tr, pill(r.status)); cell(tr, pill(r.recommendation)); cell(tr, pill(r.decision));
+        tb2.appendChild(tr); });
+    }
+    load();
+</script>
+</body>
+</html>
